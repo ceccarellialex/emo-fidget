@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Emo-Fidget (Prototype)</title>
+  <style>
+    :root{
+      --bg:#000;
+      --fg:#eaeaea;
+      --muted:rgba(255,255,255,.55);
+      --line:rgba(255,255,255,.12);
+      --card:rgba(255,255,255,.06);
+      --shadow:rgba(0,0,0,.5);
+    }
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+    html,body{height:100%;background:var(--bg);margin:0;font-family: -apple-system, system-ui, Segoe UI, Roboto, Helvetica, Arial;}
+    body{overflow:hidden;}
+    /* Safe area */
+    .safe{
+      position:fixed; inset:0;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      background:var(--bg);
+    }
+
+    /* Pocket layer: BLACK, no visible UI */
+    #pocket{
+      position:absolute; inset:0;
+      background:#000;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+    }
+    /* Invisible gesture zones (for debug toggle only) */
+    .zone{position:absolute; inset:auto; background:transparent;}
+    #zoneLeft{left:0; top:0; bottom:0; width:12vw;}
+    #zoneRight{right:0; top:0; bottom:0; width:12vw;}
+    #zoneBottom{left:0; right:0; bottom:0; height:18vh;}
+
+    /* Feedback UI */
+    #ui{
+      position:absolute; inset:0;
+      background: radial-gradient(1200px 700px at 50% 40%, rgba(255,120,40,.12), rgba(0,0,0,1) 62%);
+      color:var(--fg);
+      display:none;
+    }
+    .topbar{
+      position:absolute; left:0; right:0;
+      top:0;
+      padding: 14px 14px 10px 14px;
+      display:flex; align-items:center; justify-content:space-between;
+      gap:10px;
+      pointer-events:auto;
+    }
+    .chip{
+      display:inline-flex; align-items:center; gap:8px;
+      padding:10px 12px;
+      border:1px solid var(--line);
+      background:rgba(0,0,0,.35);
+      backdrop-filter: blur(10px);
+      border-radius:999px;
+      color:var(--fg);
+      font-size:13px;
+      letter-spacing:.2px;
+    }
+    .chip small{color:var(--muted); font-size:12px;}
+    .btn{
+      border:1px solid var(--line);
+      background:rgba(255,255,255,.04);
+      color:var(--fg);
+      padding:10px 12px;
+      border-radius:12px;
+      font-size:13px;
+    }
+    .btn:active{transform:translateY(1px);}
+
+    .center{
+      position:absolute; inset:0;
+      display:flex; flex-direction:column;
+      align-items:center; justify-content:center;
+      gap:16px;
+      padding: 80px 18px 90px 18px;
+      text-align:center;
+    }
+    .orbWrap{
+      width:min(320px, 82vw);
+      aspect-ratio:1/1;
+      border-radius:28px;
+      display:flex; align-items:center; justify-content:center;
+      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+      border:1px solid var(--line);
+      box-shadow: 0 26px 60px rgba(0,0,0,.55);
+      position:relative;
+      overflow:hidden;
+    }
+    .orb{
+      width:78%;
+      aspect-ratio:1/1;
+      border-radius:999px;
+      position:relative;
+      filter: saturate(1.1);
+      box-shadow: inset 0 0 34px rgba(0,0,0,.55);
+      background: radial-gradient(circle at 35% 30%, rgba(255,215,170,.75), rgba(255,110,40,.42) 35%, rgba(180,30,20,.25) 60%, rgba(0,0,0,.92) 100%);
+    }
+    .orb::before{
+      content:"";
+      position:absolute; inset:-40%;
+      background: conic-gradient(from 90deg, rgba(255,180,120,.0), rgba(255,120,60,.35), rgba(120,190,255,.28), rgba(255,180,120,.0));
+      animation: spin 7s linear infinite;
+      mix-blend-mode: screen;
+    }
+    .orb::after{
+      content:"";
+      position:absolute; inset:-20%;
+      background: radial-gradient(circle at 60% 40%, rgba(255,255,255,.22), rgba(255,255,255,0) 55%);
+      transform: rotate(18deg);
+      opacity:.85;
+    }
+    @keyframes spin{to{transform:rotate(360deg);}}
+    .title{
+      font-size:18px;
+      letter-spacing:.3px;
+      margin:0;
+    }
+    .sub{
+      margin:0;
+      color:var(--muted);
+      font-size:13px;
+      line-height:1.35;
+      max-width:520px;
+    }
+    .hint{
+      position:absolute;
+      bottom: 22px;
+      left: 0; right: 0;
+      color: rgba(255,255,255,.45);
+      font-size:12px;
+      letter-spacing:.2px;
+      text-align:center;
+      padding: 0 18px;
+    }
+    /* Timeline sheet */
+    #sheet{
+      position:absolute; left:0; right:0; bottom:0;
+      height: 52%;
+      background: rgba(0,0,0,.72);
+      border-top:1px solid var(--line);
+      backdrop-filter: blur(12px);
+      transform: translateY(100%);
+      transition: transform .22s ease;
+      padding: 14px 14px calc(14px + env(safe-area-inset-bottom)) 14px;
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+    #sheet.open{transform: translateY(0);}
+    .sheetHead{
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+    }
+    .sheetTitle{
+      font-size:13px; letter-spacing:.2px; color:var(--fg); margin:0;
+    }
+    .row{
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      padding: 10px 12px;
+      border:1px solid var(--line);
+      background: rgba(255,255,255,.03);
+      border-radius:14px;
+    }
+    .dot{
+      width:10px; height:10px; border-radius:999px;
+      background: #888;
+      box-shadow: 0 0 0 3px rgba(255,255,255,.06);
+      flex:0 0 auto;
+    }
+    .meta{
+      display:flex; flex-direction:column; gap:2px; min-width:0;
+    }
+    .meta b{
+      font-size:13px; font-weight:600; color:var(--fg);
+      white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    }
+    .meta span{
+      font-size:12px; color:var(--muted);
+    }
+    .val{
+      font-size:12px; color:var(--muted); flex:0 0 auto;
+    }
+
+    /* debug */
+    #debugBadge{
+      position:absolute; right:14px; bottom:14px;
+      padding:8px 10px;
+      border-radius:12px;
+      background:rgba(255,255,255,.06);
+      border:1px solid var(--line);
+      color:rgba(255,255,255,.55);
+      font-size:12px;
+      display:none;
+    }
+    body.debug #debugBadge{display:block;}
+    body.debug #zoneLeft{background:rgba(255,0,0,.08);}
+    body.debug #zoneRight{background:rgba(0,255,0,.08);}
+    body.debug #zoneBottom{background:rgba(0,120,255,.08);}
+  </style>
+</head>
+<body>
+  <div class="safe" id="app">
+
+    <!-- POCKET MODE (default) -->
+    <div id="pocket">
+      <div class="zone" id="zoneLeft"  aria-label="Zona sinistra"></div>
+      <div class="zone" id="zoneRight" aria-label="Zona destra"></div>
+      <div class="zone" id="zoneBottom" aria-label="Zona inferiore"></div>
+      <div id="debugBadge">POCKET · gestures active</div>
+    </div>
+
+    <!-- FEEDBACK UI -->
+    <div id="ui" role="application" aria-label="Emo-Fidget Feedback">
+      <div class="topbar">
+        <div class="chip" id="statusChip">
+          <span id="statusTitle">Specchio</span>
+          <small id="statusSub">oggi</small>
+        </div>
+        <div style="display:flex; gap:10px;">
+          <button class="btn" id="btnTimeline">Timeline</button>
+          <button class="btn" id="btnPocket">Nero</button>
+        </div>
+      </div>
+
+      <div class="center" id="center">
+        <div class="orbWrap" id="orbWrap">
+          <div class="orb" id="orb"></div>
+        </div>
+        <p class="title" id="headline">Riapri e guarda il colore.</p>
+        <p class="sub" id="subtitle">In tasca premi i bordi: destra = positivo, sinistra = negativo, basso = centratura. L'intensità dipende dal gesto.</p>
+      </div>
+
+      <div class="hint">Swipe down per tornare al nero. Doppio tap sull'angolo in alto a sinistra: debug zone.</div>
+
+      <div id="sheet" aria-label="Timeline">
+        <div class="sheetHead">
+          <p class="sheetTitle">Timeline · oggi</p>
+          <button class="btn" id="btnClear">Reset</button>
+        </div>
+        <div id="list" style="overflow:auto; display:flex; flex-direction:column; gap:10px; padding-bottom:6px;"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  // ------- Utilities
+  const now = () => Date.now();
+  const clamp = (n,min,max)=>Math.max(min,Math.min(max,n));
+  const fmtTime = (ts)=>{
+    const d = new Date(ts);
+    const hh = String(d.getHours()).padStart(2,'0');
+    const mm = String(d.getMinutes()).padStart(2,'0');
+    return `${hh}:${mm}`;
+  };
+  const isToday = (ts)=>{
+    const d=new Date(ts), t=new Date();
+    return d.getFullYear()===t.getFullYear() && d.getMonth()===t.getMonth() && d.getDate()===t.getDate();
+  };
+
+  // ------- Storage
+  const KEY = "emoFidgetEventsV1";
+  function loadEvents(){
+    try{ return JSON.parse(localStorage.getItem(KEY) || "[]"); }catch(e){ return []; }
+  }
+  function saveEvents(evts){
+    localStorage.setItem(KEY, JSON.stringify(evts.slice(-500)));
+  }
+  function addEvent(evt){
+    const evts = loadEvents();
+    evts.push(evt);
+    saveEvents(evts);
+  }
+
+  // ------- Elements
+  const pocket = document.getElementById('pocket');
+  const ui = document.getElementById('ui');
+  const sheet = document.getElementById('sheet');
+  const list = document.getElementById('list');
+  const orb = document.getElementById('orb');
+  const orbWrap = document.getElementById('orbWrap');
+  const headline = document.getElementById('headline');
+  const statusTitle = document.getElementById('statusTitle');
+  const statusSub = document.getElementById('statusSub');
+
+  const btnPocket = document.getElementById('btnPocket');
+  const btnTimeline = document.getElementById('btnTimeline');
+  const btnClear = document.getElementById('btnClear');
+
+  // Debug toggler: double tap top-left area when UI open
+  let lastTap=0;
+  ui.addEventListener('click', (e)=>{
+    const x = e.clientX, y = e.clientY;
+    if(x < 70 && y < 70){
+      const t = now();
+      if(t - lastTap < 320){
+        document.body.classList.toggle('debug');
+        lastTap = 0;
+      } else {
+        lastTap = t;
+      }
+    }
+  });
+
+  // ------- Modes
+  let mode = "pocket"; // pocket | ui
+  function showPocket(){
+    mode = "pocket";
+    ui.style.display = "none";
+    sheet.classList.remove('open');
+    pocket.style.display = "flex";
+    // keep screen awake? (not reliable on iOS web, but we try)
+  }
+  function showUI(){
+    mode = "ui";
+    pocket.style.display = "none";
+    ui.style.display = "block";
+    renderSummary();
+  }
+
+  btnPocket.addEventListener('click', showPocket);
+  btnTimeline.addEventListener('click', ()=>{
+    sheet.classList.toggle('open');
+    renderList();
+  });
+  btnClear.addEventListener('click', ()=>{
+    localStorage.removeItem(KEY);
+    renderSummary();
+    renderList();
+  });
+
+  // Swipe down on UI to go back to pocket
+  let uiStartY=null;
+  ui.addEventListener('touchstart', (e)=>{
+    if(!e.touches || e.touches.length!==1) return;
+    uiStartY = e.touches[0].clientY;
+  }, {passive:true});
+  ui.addEventListener('touchmove', (e)=>{
+    if(uiStartY==null) return;
+    const dy = e.touches[0].clientY - uiStartY;
+    if(dy > 80){
+      uiStartY=null;
+      showPocket();
+    }
+  }, {passive:true});
+  ui.addEventListener('touchend', ()=>{ uiStartY=null; }, {passive:true});
+
+  // On launch: show UI briefly, then user can go pocket.
+  // But the user asked pocket is default; we implement: first load -> UI, after 5s -> pocket (if no interaction).
+  let autoPocketTimer = null;
+  function scheduleAutoPocket(){
+    clearTimeout(autoPocketTimer);
+    autoPocketTimer = setTimeout(()=>{ if(mode==="ui" && !sheet.classList.contains('open')) showPocket(); }, 5200);
+  }
+
+  // ------- Gesture mapping (pocket)
+  const zoneLeft = document.getElementById('zoneLeft');
+  const zoneRight = document.getElementById('zoneRight');
+  const zoneBottom = document.getElementById('zoneBottom');
+
+  function attachSwipeZone(el, side){
+    let startX=0, startY=0, startT=0, active=false;
+    el.addEventListener('touchstart', (e)=>{
+      if(!e.touches || e.touches.length!==1) return;
+      const t = e.touches[0];
+      startX = t.clientX; startY = t.clientY; startT = now();
+      active = true;
+    }, {passive:true});
+
+    el.addEventListener('touchmove', (e)=>{
+      if(!active) return;
+      // We deliberately do not preventDefault to keep Safari behavior stable; body is overflow hidden anyway.
+    }, {passive:true});
+
+    el.addEventListener('touchend', (e)=>{
+      if(!active) return;
+      active = false;
+      const endT = now();
+      const dt = Math.max(1, endT - startT);
+      // touchend doesn't always carry touches; use changedTouches
+      const ct = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0] : null;
+      const endX = ct ? ct.clientX : startX;
+      const endY = ct ? ct.clientY : startY;
+
+      const dx = endX - startX;
+      const dy = endY - startY;
+
+      // vertical swipe intent
+      const absDy = Math.abs(dy);
+      const absDx = Math.abs(dx);
+
+      // minimal gesture threshold
+      if(absDy < 18 && absDx < 18){
+        // treat as tap (ignored for sides)
+        return;
+      }
+      if(absDy < absDx) return; // must be mostly vertical
+
+      const speed = absDy / dt; // px/ms
+      const raw = absDy;
+      // normalize intensity: assume 40px..260px maps to 0..1
+      const intensity = clamp((raw - 40) / 220, 0, 1);
+
+      const evt = {
+        ts: endT,
+        kind: (side==="right" ? "positive" : "negative"),
+        intensity: Number(intensity.toFixed(3)),
+        speed: Number(speed.toFixed(3)),
+        dir: dy<0 ? "up" : "down"
+      };
+      addEvent(evt);
+      // Update summary silently; user sees on open.
+    }, {passive:true});
+  }
+
+  // Bottom hold (centratura)
+  function attachHoldZone(el){
+    let timer=null, startT=0, active=false, moved=false, sx=0, sy=0;
+    el.addEventListener('touchstart', (e)=>{
+      if(!e.touches || e.touches.length!==1) return;
+      active=true; moved=false;
+      const t = e.touches[0];
+      sx=t.clientX; sy=t.clientY;
+      startT = now();
+      timer = setTimeout(()=>{
+        if(!active || moved) return;
+        const endT = now();
+        const dt = endT - startT; // ms
+        // intensity from hold length (1s..2.2s)
+        const intensity = clamp((dt - 900) / 1300, 0, 1);
+        addEvent({ ts:endT, kind:"center", intensity:Number(intensity.toFixed(3)), hold_ms:dt });
+      }, 900);
+    }, {passive:true});
+
+    el.addEventListener('touchmove', (e)=>{
+      if(!active) return;
+      const t = e.touches[0];
+      const dx = t.clientX - sx;
+      const dy = t.clientY - sy;
+      if(Math.hypot(dx,dy) > 14){
+        moved=true;
+        clearTimeout(timer);
+      }
+    }, {passive:true});
+
+    el.addEventListener('touchend', ()=>{
+      active=false;
+      clearTimeout(timer);
+    }, {passive:true});
+  }
+
+  attachSwipeZone(zoneLeft, "left");
+  attachSwipeZone(zoneRight, "right");
+  attachHoldZone(zoneBottom);
+
+  // ------- Visual summary
+  function computeDayStats(){
+    const evts = loadEvents().filter(e=>isToday(e.ts));
+    let pos=0, neg=0, cen=0;
+    let posI=0, negI=0, cenI=0;
+    for(const e of evts){
+      if(e.kind==="positive"){pos++; posI += e.intensity;}
+      if(e.kind==="negative"){neg++; negI += e.intensity;}
+      if(e.kind==="center"){cen++; cenI += e.intensity;}
+    }
+    const total = pos+neg+cen;
+    const avgPos = pos ? posI/pos : 0;
+    const avgNeg = neg ? negI/neg : 0;
+    const avgCen = cen ? cenI/cen : 0;
+    return { total, pos, neg, cen, avgPos, avgNeg, avgCen, evts };
+  }
+
+  function moodColor(stats){
+    // Map: pos -> warm gold/amber, neg -> red/purple, center -> blue/teal.
+    // Mix based on counts + intensity.
+    const wp = stats.pos * (0.6 + stats.avgPos);
+    const wn = stats.neg * (0.6 + stats.avgNeg);
+    const wc = stats.cen * (0.6 + stats.avgCen);
+    const s = Math.max(0.0001, wp+wn+wc);
+
+    const cp = {r:255, g:140, b:60};   // amber
+    const cn = {r:210, g:60,  b:80};   // red/pink
+    const cc = {r:90,  g:170, b:255};  // blue
+
+    const r = (cp.r*wp + cn.r*wn + cc.r*wc)/s;
+    const g = (cp.g*wp + cn.g*wn + cc.g*wc)/s;
+    const b = (cp.b*wp + cn.b*wn + cc.b*wc)/s;
+
+    // intensity drives brightness (0.35..1)
+    const intensity = clamp((stats.avgPos + stats.avgNeg + stats.avgCen)/3, 0, 1);
+    const k = 0.55 + intensity*0.45;
+
+    return { r:Math.round(r*k), g:Math.round(g*k), b:Math.round(b*k), intensity };
+  }
+
+  function setOrbStyle(col){
+    const c1 = `rgba(${col.r},${col.g},${col.b},.65)`;
+    const c2 = `rgba(${Math.max(0,col.r-40)},${Math.max(0,col.g-60)},${Math.max(0,col.b-80)},.35)`;
+    const c3 = `rgba(0,0,0,.92)`;
+
+    orb.style.background =
+      `radial-gradient(circle at 35% 30%, rgba(255,255,255,.22), ${c1} 26%, ${c2} 58%, ${c3} 100%)`;
+
+    const pulse = 5.6 - col.intensity*2.2; // higher intensity -> faster
+    orb.style.animation = `none`;
+    orbWrap.style.boxShadow = `0 26px 60px rgba(0,0,0,.55)`;
+    // subtle breathing using CSS variable via keyframes injection
+    orbWrap.style.setProperty('--pulse', pulse.toFixed(2)+'s');
+    // Add breathing by toggling transform with WAAPI
+    orb.animate([
+      { transform:'scale(1)', filter:'saturate(1.05)'},
+      { transform:'scale(1.02)', filter:'saturate(1.15)'},
+      { transform:'scale(1)', filter:'saturate(1.05)'},
+    ], { duration: pulse*1000, iterations: Infinity, easing:'ease-in-out' });
+  }
+
+  function renderSummary(){
+    const stats = computeDayStats();
+    const col = moodColor(stats);
+    setOrbStyle(col);
+
+    // Headline logic
+    if(stats.total === 0){
+      headline.textContent = "Oggi: nessun input.";
+      statusTitle.textContent = "Specchio";
+      statusSub.textContent = "oggi";
+    } else {
+      const dominant = (stats.pos>=stats.neg && stats.pos>=stats.cen) ? "positivo"
+                     : (stats.neg>=stats.pos && stats.neg>=stats.cen) ? "negativo"
+                     : "centratura";
+      headline.textContent = `Oggi: ${dominant}.`;
+      statusTitle.textContent = "Specchio";
+      statusSub.textContent = `${stats.total} input`;
+    }
+  }
+
+  function labelFor(evt){
+    if(evt.kind==="positive") return "Positivo (+)";
+    if(evt.kind==="negative") return "Negativo (–)";
+    return "Centratura";
+  }
+  function colorFor(evt){
+    if(evt.kind==="positive") return "rgba(255,140,60,.95)";
+    if(evt.kind==="negative") return "rgba(210,60,80,.95)";
+    return "rgba(90,170,255,.95)";
+  }
+
+  function renderList(){
+    const evts = loadEvents().filter(e=>isToday(e.ts)).slice(-50).reverse();
+    list.innerHTML = "";
+    if(evts.length===0){
+      const empty = document.createElement('div');
+      empty.className = "row";
+      empty.innerHTML = `<div class="meta"><b>Nessun evento oggi</b><span>Usa i bordi in modalità nera.</span></div>`;
+      list.appendChild(empty);
+      return;
+    }
+    for(const e of evts){
+      const row = document.createElement('div');
+      row.className = "row";
+      const dot = document.createElement('div');
+      dot.className = "dot";
+      dot.style.background = colorFor(e);
+
+      const meta = document.createElement('div');
+      meta.className = "meta";
+      const b = document.createElement('b');
+      b.textContent = labelFor(e);
+      const s = document.createElement('span');
+      s.textContent = `${fmtTime(e.ts)} · intensità ${(e.intensity*100)|0}%`;
+      meta.appendChild(b); meta.appendChild(s);
+
+      const val = document.createElement('div');
+      val.className = "val";
+      val.textContent = e.kind==="center" ? `hold ${(e.hold_ms||0)/1000|0}s` : `${(e.speed||0).toFixed(2)} px/ms`;
+
+      row.appendChild(dot);
+      row.appendChild(meta);
+      row.appendChild(val);
+      list.appendChild(row);
+    }
+  }
+
+  // ------- Lifecycle
+  // If opened from home screen, show UI to reveal feedback, then user can switch to black.
+  showUI();
+  scheduleAutoPocket();
+
+  // Any interaction cancels auto-pocket for a while
+  ui.addEventListener('touchstart', scheduleAutoPocket, {passive:true});
+  ui.addEventListener('click', scheduleAutoPocket);
+
+  // When returning to app (visibility change), show UI again briefly
+  document.addEventListener('visibilitychange', ()=>{
+    if(document.visibilityState === 'visible'){
+      showUI();
+      scheduleAutoPocket();
+    }
+  });
+
+  // Register service worker (best effort)
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  }
+})();
+</script>
+</body>
+</html>
